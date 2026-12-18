@@ -20,6 +20,7 @@ p.add_argument('--lr', type=float, default=None)
 p.add_argument('--wd', type=float, default=None)
 p.add_argument('--out', default=None)
 p.add_argument('--sub', type=int, default=1)
+p.add_argument('--notest', action='store_true')
 a = p.parse_args()
 
 out = a.out or f'runs/{a.opt}'
@@ -129,13 +130,16 @@ for epoch in range(start_epoch, a.epochs):
     json.dump(log, open(f'{out}/log.json', 'w'))
 
 if not os.path.exists(f'{out}/results.json'):
-    model.load_state_dict(torch.load(f'{out}/best.pt'))
-    xte, yte = load_split('test')
-    test_loss, test_acc = evaluate(xte[::a.sub].to(dev), yte[::a.sub].to(dev))
+    if a.notest:
+        test_loss, test_acc = None, None
+    else:
+        model.load_state_dict(torch.load(f'{out}/best.pt'))
+        xte, yte = load_split('test')
+        test_loss, test_acc = evaluate(xte[::a.sub].to(dev), yte[::a.sub].to(dev))
     times = sorted(e['epoch_time'] for e in log['epochs'][1:]) or [log['epochs'][0]['epoch_time']]
     res = {
         'opt': a.opt, 'lr': a.lr, 'wd': a.wd, 'epochs': a.epochs, 'best_epoch': best_epoch,
-        'best_val_acc': best_acc, 'test_acc': test_acc, 'test_err': 1 - test_acc, 'test_loss': test_loss,
+        'best_val_acc': best_acc, 'test_acc': test_acc, 'test_err': None if test_acc is None else 1 - test_acc, 'test_loss': test_loss,
         'total_train_time': elapsed, 'step_time': times[len(times) // 2] / steps_per_epoch,
         'init_hash': init_hash, 'torch': torch.__version__, 'python': platform.python_version(),
         'device': torch.cuda.get_device_name(0) if dev == 'cuda' else 'cpu',
